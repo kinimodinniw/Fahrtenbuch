@@ -65,6 +65,8 @@ function tankFormular(t, vor) {
   const letzte = berechne(daten.tankungen).at(-1);
   return `
   <form novalidate id="${vor}tankform">
+    ${t ? '' : `<div class="foto"><label class="knopf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.6"/></svg><span>Tacho fotografieren</span><input type="file" accept="image/*" id="tachofoto"></label>
+      <div class="fotostatus klein" role="status" hidden></div></div>`}
     ${feld('km', 'Kilometerstand', 'km', t ? z(t.km) : '', { gross: 1, vor, modus: 'numeric', platz: !t && letzte ? 'zuletzt ' + z(letzte.km) : '' })}
     <div class="paar">
       ${feld('liter', 'Getankte Liter', 'l', feldwert(t?.liter), { gross: 1, vor })}
@@ -107,6 +109,40 @@ function zeigeFehler(form, fehler) {
   if (erstes) { const d = erstes.closest('details'); if (d) d.open = true; erstes.focus(); }
   return !erstes;
 }
+/** Tachofoto auslesen und gefundene Werte eintragen. Das Foto wird nirgends gespeichert. */
+function bindeFoto(form, rechne) {
+  const ein = $('#tachofoto', form), aus = $('.fotostatus', form); if (!ein) return;
+  const sag = html => { aus.hidden = false; aus.innerHTML = html; };
+  ein.addEventListener('change', async () => {
+    const datei = ein.files[0]; if (!datei) return;
+    ein.disabled = true; ein.parentElement.classList.add('laeuft'); sag('Foto wird vorbereitet …');
+    try {
+      const { leseTacho } = await import('./tacho.js');
+      const r = await leseTacho(datei, t => { aus.textContent = t; });
+      if (!form.isConnected) return;
+      const da = [], fehlt = [], setze = (n, v, text) => { form.elements[n].value = v; da.push(text); };
+      if (r.km !== null) setze('km', z(r.km), `Kilometerstand ${z(r.km)}`); else fehlt.push('Kilometerstand');
+      const tripA = r.trip === 'A';
+      if (!tripA) {
+        if (r.strecke !== null) setze('strecke', feldwert(r.strecke), `Tageskilometer ${z(r.strecke, 1)}`); else fehlt.push('Tageskilometer');
+        if (r.bc !== null) setze('bc', feldwert(r.bc), `Bordcomputer ${z(r.bc, 1)} l/100 km`); else fehlt.push('Bordcomputer');
+      }
+      const saetze = [];
+      if (da.length) saetze.push(`<strong>Gelesen:</strong> ${da.join(', ')}. Bitte kurz mit dem Tacho vergleichen.`);
+      if (fehlt.length) saetze.push(`<strong>Nicht sicher lesbar:</strong> ${fehlt.join(', ')}. Trag ${fehlt.length > 1 ? 'die Werte' : 'den Wert'} selbst ein oder fotografiere noch einmal, möglichst gerade und ohne Spiegelung.`);
+      if (tripA) saetze.push('Das Foto zeigt <strong>Trip A</strong>. Tageskilometer und Bordcomputer-Wert wurden nicht übernommen, weil für die Tankung Trip B zählt.');
+      const letzte = berechne(daten.tankungen).at(-1);
+      if (r.km !== null && letzte && r.km <= letzte.km) saetze.push(`Der Kilometerstand liegt nicht über dem letzten (${z(letzte.km)} km). Ist es ein älteres Foto?`);
+      else if (r.km !== null && letzte && r.strecke !== null && !tripA && Math.abs(r.km - letzte.km - r.strecke) > 50) saetze.push(`Seit der letzten Tankung sind es laut Tacho ${z(r.km - letzte.km)} km, Trip B zeigt ${z(r.strecke, 1)} km. Vielleicht fehlt eine Tankung, oder Trip B wurde nicht zurückgesetzt.`);
+      sag(saetze.map(x => `<p>${x}</p>`).join(''));
+      if (da.length) { $('details', form).open = true; form.querySelectorAll('.falsch').forEach(f => { f.classList.remove('falsch'); $('.fehler', f).hidden = true; }); rechne(); }
+    } catch (e) {
+      console.error(e);
+      if (form.isConnected) sag(navigator.onLine ? 'Das Foto ließ sich nicht auslesen. Versuch es mit einem neuen Foto (JPEG oder HEIC) oder trag die Werte selbst ein.' : 'Beim ersten Mal braucht die Texterkennung Internet. Trag die Werte selbst ein oder versuch es später noch einmal.');
+    } finally { ein.value = ''; ein.disabled = false; ein.parentElement.classList.remove('laeuft'); }
+  });
+}
+
 function bindeTankung(form, alt) {
   const andere = () => daten.tankungen.filter(t => t.id !== alt?.id);
   const rechne = () => {
@@ -138,6 +174,7 @@ function bindeTankung(form, alt) {
     }, alt ? 'Tankung geändert' : 'Tankung gespeichert');
     if (ok) navigator.storage?.persist?.().catch(() => {});
   });
+  bindeFoto(form, rechne);
   rechne();
 }
 

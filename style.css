@@ -84,6 +84,14 @@ details[open]>summary::before{transform:rotate(45deg)}
 .knoepfe{display:flex;gap:10px;flex-wrap:wrap}
 .knoepfe>.haupt{flex:1}
 
+.foto{display:grid;gap:10px}
+.foto .knopf{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;color:var(--akzent);border-color:var(--akzent)}
+.foto svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.foto input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
+.foto .knopf:focus-within{outline:3px solid var(--akzent);outline-offset:2px}
+.foto .laeuft{opacity:.55}
+.fotostatus{background:var(--feld);border-radius:10px;padding:10px 12px;display:grid;gap:6px}
+
 /* Zeilenlisten */
 dl.zeilen{margin:8px 0 0}
 dl.zeilen>div{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-top:1px solid var(--linie)}

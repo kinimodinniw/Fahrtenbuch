@@ -33,4 +33,4 @@ Regelmäßig unter Einstellungen → Sicherung exportieren.
 | `app.js` | Seiten und Formulare |
 | `titelbild.jpg` | Titelbild (durch gleichnamige Datei ersetzbar) |
 
-Verwendet [three.js](https://threejs.org) (MIT) und die Schrift Barlow (OFL); Lizenzen liegen bei.
+Verwendet [three.js](https://threejs.org) (MIT), [Tesseract.js](https://github.com/naptha/tesseract.js) (Apache 2.0) und die Schrift Barlow (OFL); Lizenzen liegen bei.
