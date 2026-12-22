@@ -1,5 +1,6 @@
 // Neueste Version zuerst. Bei jeder Änderung hier ergänzen UND die Version in sw.js erhöhen.
 export const CHANGELOG = [
+  { version: '1.1.0', datum: '2026-12-22', punkte: ['Verbrauchsdiagramm: durchschnittliche Differenz zwischen Bordcomputer und Realverbrauch', 'Fehler behoben: Zeitraum „Alle“ zeigte ein leeres Diagramm', 'Import überarbeitet: sichtbares Dateifeld, Fehlermeldung direkt im Fenster, Inhalt kann auch eingefügt werden'] },
   { version: '1.0.1', datum: '2026-12-22', punkte: ['Kennzeichen auf dem Titelbild unkenntlich gemacht'] },
   {
     version: '1.0.0', datum: '2026-12-22',

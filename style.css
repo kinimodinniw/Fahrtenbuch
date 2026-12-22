@@ -145,6 +145,8 @@ nav a[aria-current=page]{color:var(--akzent);font-weight:600}
 dialog{border:0;border-radius:16px;background:var(--flaeche);color:var(--text);padding:20px 16px;width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 40px);overflow:auto}
 dialog::backdrop{background:#0008}
 dialog h2{margin-bottom:14px}
+.datei,textarea{width:100%;font:inherit;font-size:16px;color:inherit;background:var(--feld);border:1px solid var(--gitter);border-radius:10px;padding:12px}
+.datei::file-selector-button{font:inherit;font-weight:600;min-height:44px;padding:8px 14px;margin-right:12px;border:0;border-radius:8px;background:var(--akzent);color:var(--auf-akzent)}
 .meldung{position:fixed;left:50%;translate:-50% 0;bottom:calc(var(--leiste) + 14px);background:var(--text);color:var(--grund);border-radius:12px;padding:10px 16px;display:flex;gap:14px;align-items:center;width:max-content;max-width:calc(100vw - 32px);z-index:9}
 .meldung button{border:0;background:none;font-weight:600;text-decoration:underline;min-height:36px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

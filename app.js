@@ -241,6 +241,19 @@ function kostenSeite() {
 }
 
 // ---------- Diagramme ----------
+/** Durchschnittliche Abweichung Bordcomputer minus Realverbrauch, nur Tankungen mit beiden Werten. */
+function bcAbweichung(punkte) {
+  const p = punkte.filter(t => t.verbrauch > 0 && t.bc > 0);
+  if (!p.length) return '';
+  const m = f => p.reduce((q, t) => q + f(t), 0) / p.length;
+  const real = m(t => t.verbrauch), bc = m(t => t.bc), d = bc - real, vz = Math.abs(d) < 0.005 ? '±' : d > 0 ? '+' : '−';
+  const satz = vz === '±' ? 'Der Bordcomputer trifft den tatsächlichen Verbrauch im Schnitt genau.'
+    : `Der Bordcomputer zeigt im Schnitt ${z(Math.abs(d), 2)} l/100 km (${z(Math.abs(d) / real * 100, 1)} %) zu ${d > 0 ? 'viel' : 'wenig'} an.`;
+  return `<section class="karte"><h2>Bordcomputer und Realverbrauch</h2><dl class="zeilen">
+    ${zeile('Tatsächlich', z(real, 2) + ' l/100 km')}${zeile('Laut Bordcomputer', z(bc, 2) + ' l/100 km')}${zeile('Durchschnittliche Differenz', vz + z(Math.abs(d), 2) + ' l/100 km', 1)}</dl>
+    <p class="klein leise" style="margin-top:8px">${satz} Mittelwert aus ${p.length === 1 ? 'einer Tankung' : p.length + ' Tankungen'} im gewählten Zeitraum.</p></section>`;
+}
+
 const ARTEN = {
   verbrauch: { name: 'Verbrauch', titel: 'Verbrauch in l/100 km', art: 'saeulen', reihen: [['Tatsächlich', '--reihe1', t => t.verbrauch], ['Laut Bordcomputer', '--reihe2', t => t.bc]], f: v => z(v, 2), a: v => z(v, v % 1 ? 1 : 0), nur: t => t.verbrauch !== null },
   preis: { name: 'Literpreis', titel: 'Literpreis in Euro', art: 'band', reihen: [['Literpreis', '--reihe2', t => t.literpreis]], f: v => eur(v, 3), a: v => z(v, 2), ab0: false, fuss: 'Die Achse beginnt nicht bei null, damit die Schwankungen sichtbar sind.' },
@@ -261,7 +274,7 @@ async function diagramme() {
   const gedrueckt = b => `aria-pressed="${b}"`;
 
   let punkte, def, legende;
-  const passt = datum => sicht.raum.length !== 4 || datum.startsWith(sicht.raum);
+  const passt = datum => !/^\d{4}$/.test(sicht.raum) || datum.startsWith(sicht.raum);
   if (ring) {
     const g = gesamt(daten);
     punkte = [['Fahrzeug und Anmeldung', '--reihe3', g.fahrzeug], ['Kraftstoff', '--reihe1', g.sprit], ['Ersatzteile und Reparaturen', '--reihe2', g.teile]].filter(p => p[2] > 0);
@@ -286,6 +299,7 @@ async function diagramme() {
     </section>
     ${ring ? '' : `<div class="steuer"><div class="wahl" role="group" aria-label="Zeitraum">${raeume.map(r => `<button data-raum="${r[0]}" ${gedrueckt(r[0] === sicht.raum)}>${r[0] === '12' && sicht.art === 'monat' ? '12 Monate' : r[1]}</button>`).join('')}</div>
       <div class="wahl" role="group" aria-label="Ansicht"><button data-vorne="0" ${gedrueckt(!sicht.vorne)}>3D</button><button data-vorne="1" ${gedrueckt(sicht.vorne)}>Von vorn</button></div></div>
+    ${sicht.art === 'verbrauch' ? bcAbweichung(punkte) : ''}
     <details><summary>Als Tabelle</summary><div class="rollen"><table><thead><tr><th>${sicht.art === 'monat' ? 'Monat' : 'Datum'}</th>${def.r.map(r => `<th>${r[0]}</th>`).join('')}</tr></thead><tbody>${[...punkte].reverse().map(p => `<tr><td>${kopfzeile(p)}</td>${def.r.map(r => `<td>${r[2](p) === null ? '–' : d.f(r[2](p))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`}</div>`;
   const aktiv = $('.chips [aria-pressed=true]'); aktiv.parentElement.scrollLeft = aktiv.offsetLeft - 60;
 
@@ -338,18 +352,36 @@ async function gibAus(name, text, typ) {
 const csvText = s => { s = String(s ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 
 function importiere() {
-  const e = document.createElement('input'); e.type = 'file'; e.accept = '.json,application/json';
-  e.onchange = async () => {
+  // Sichtbares, echtes Dateifeld: Safari meldet bei unsichtbaren Feldern die Auswahl oft nicht zurück.
+  oeffne(`<p style="margin-bottom:14px">Wähle die Datei „Insignia-Daten.json“ oder eine Sicherung aus dieser App.</p>
+    <input type="file" id="imp-datei" class="datei" aria-label="Sicherungsdatei">
+    <details><summary>Inhalt stattdessen einfügen</summary><div class="mehr">
+      <textarea id="imp-text" rows="5" aria-label="Inhalt der JSON-Datei" placeholder="Gesamten Inhalt der JSON-Datei hier einfügen"></textarea>
+      <button class="knopf" id="imp-los">Text importieren</button></div></details>
+    <p class="fehler" id="imp-fehler" role="alert" style="margin:10px 0"></p>
+    <div class="knoepfe"><button class="knopf" data-tun="zu">Abbrechen</button></div>`, 'Daten importieren');
+  const zeigeF = s => { $('#imp-fehler').textContent = s; };
+  const verarbeite = text => {
     try {
-      let roh; try { roh = JSON.parse(await e.files[0].text()); } catch { throw new Error('Die Datei ist kein lesbares JSON.'); }
+      let roh;
+      try { roh = JSON.parse(text.replace(/^\uFEFF/, '').trim()); } catch { throw new Error('Das ist kein lesbares JSON. Nimm die Datei „Insignia-Daten.json“, nicht die ZIP oder die Numbers-Liste.'); }
       const neu = pruefeSicherung(roh);
       const tun = () => { dialog.close(); aendere(() => { daten = neu; }, `${neu.tankungen.length} Tankungen importiert`); };
       if (!daten.tankungen.length && !daten.kosten.length) return tun();
+      dialog.close();
       oeffne(`<p style="margin-bottom:16px">Auf diesem Gerät sind ${daten.tankungen.length} Tankungen gespeichert. Der Import ersetzt sie durch ${neu.tankungen.length} aus der Datei.</p><div class="knoepfe"><button class="knopf" data-tun="zu">Abbrechen</button><button class="knopf haupt" id="ja">Ersetzen</button></div>`, 'Vorhandene Daten ersetzen?');
       $('#ja').onclick = tun;
-    } catch (x) { melde(x.message); }
+    } catch (x) { zeigeF(x.message); }
   };
-  e.click();
+  $('#imp-datei').addEventListener('change', e => {
+    const d = e.target.files[0]; if (!d) return;
+    zeigeF('');
+    const l = new FileReader();
+    l.onload = () => verarbeite(String(l.result));
+    l.onerror = () => zeigeF('Die Datei ließ sich nicht lesen. Liegt sie in iCloud, lade sie zuerst in der Dateien-App.');
+    l.readAsText(d);
+  });
+  $('#imp-los').onclick = () => { zeigeF(''); verarbeite($('#imp-text').value); };
 }
 
 const TUN = {
