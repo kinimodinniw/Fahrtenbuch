@@ -57,6 +57,8 @@ form{display:grid;gap:14px}
 .eingabe{display:flex;align-items:baseline;background:var(--feld);border:1px solid var(--gitter);border-radius:10px;padding:0 12px}
 .eingabe:focus-within{border-color:var(--akzent);box-shadow:0 0 0 2px var(--akzent)}
 .eingabe input{flex:1;min-width:0;width:100%;border:0;background:none;outline:0;padding:9px 0;min-height:46px;font-size:18px}
+.eingabe select{flex:1;min-width:0;width:100%;border:0;background:none;outline:0;padding:9px 0;min-height:46px;font:inherit;font-size:18px;color:inherit}
+.eingabe option,.eingabe optgroup{background:var(--flaeche);color:var(--text)}
 .eingabe input[type=date]{-webkit-appearance:none;appearance:none;text-align:left}
 .gross input{font:600 28px/1.1 "Barlow SC",system-ui,sans-serif;font-variant-numeric:tabular-nums;min-height:56px}
 .eingabe input::placeholder{color:var(--leise);opacity:.6;font-weight:500}
@@ -124,6 +126,8 @@ tbody tr{border-top:1px solid var(--linie)}
 .achsen span{position:absolute;left:0;top:0;white-space:nowrap}
 .achsen .y{translate:-100% -50%;padding-right:4px}
 .achsen .x{translate:-50% 0;padding-top:2px}
+.achsen .mittel{translate:0 -50%;color:var(--text);font-weight:600;font-size:15px}
+.zeilen.langzeit{margin-top:12px;border-top:1px solid var(--linie)}
 .achsen .anteil{translate:-50% -50%;color:#fff;font:600 17px "Barlow SC",sans-serif;text-shadow:0 1px 3px #000a}
 .legende{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:15px}
 .legende span{display:flex;align-items:center;gap:7px}

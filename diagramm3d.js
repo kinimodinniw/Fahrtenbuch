@@ -5,6 +5,7 @@ const H = 4;            // Höhe der Diagrammwand
 const SICHT = 6.3;      // sichtbare Höhe der Kamera
 const SCHRAEG = { yaw: -0.5, pitch: 0.36 };
 const VORNE = { yaw: 0, pitch: 0.0001 };
+const RING = { yaw: 0.5, pitch: 0.85 }, RING_VORNE = { yaw: 0, pitch: Math.PI / 2 - 0.001 };
 const ruhig = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Runde Achsenschritte. */
@@ -60,7 +61,7 @@ export class Diagramm3D {
       if (!start) { if (e.pointerType === 'mouse') { const i = this.treffer(e); if (i !== null && i !== this.wahl) this.waehle(i); } return; }
       const dx = e.clientX - start.x, dy = e.clientY - start.y;
       start.weg = Math.max(start.weg, Math.hypot(dx, dy));
-      if (start.weg < 6) return;
+      if (start.weg < 6 || this.vorne) return; // gedreht wird nur in 3D
       if (!c.hasPointerCapture(e.pointerId)) c.setPointerCapture(e.pointerId);
       const ring = this.def?.art === 'ring', max = ring ? Infinity : 1.1;
       this.blick.yaw = Math.max(-max, Math.min(max, start.yaw - dx * 0.008));
@@ -109,7 +110,8 @@ export class Diagramm3D {
   }
 
   ansicht(vorne) {
-    const ziel = vorne ? VORNE : this.schraeg(), von = { ...this.blick }, t0 = performance.now(), dauer = ruhig() ? 0 : 420;
+    this.vorne = vorne;
+    const ziel = this.blickFuer(vorne), von = { ...this.blick }, t0 = performance.now(), dauer = ruhig() ? 0 : 420;
     const lauf = t => {
       const p = dauer ? Math.min(1, (t - t0) / dauer) : 1, e = 1 - (1 - p) ** 3;
       this.blick.yaw = von.yaw + (ziel.yaw - von.yaw) * e; this.blick.pitch = von.pitch + (ziel.pitch - von.pitch) * e;
@@ -124,11 +126,16 @@ export class Diagramm3D {
     return { yaw: SCHRAEG.yaw * Math.min(1, 7.5 / b), pitch: SCHRAEG.pitch };
   }
 
+  blickFuer(vorne) {
+    if (this.def.art === 'ring') return vorne ? RING_VORNE : RING;
+    return vorne ? VORNE : this.schraeg();
+  }
+
   /** def: {art:'saeulen'|'gestapelt'|'band'|'ring', reihen:[{farbe,werte}], xText:[], format, ab0} */
   zeige(def, vorne = false) {
     this.def = { ...def, anzahl: def.art === 'ring' ? def.reihen.length : def.xText.length };
     this.wahl = null;
-    this.blick = def.art === 'ring' ? { yaw: 0.5, pitch: 0.85 } : { ...(vorne ? VORNE : this.schraeg()) };
+    this.vorne = vorne; this.blick = { ...this.blickFuer(vorne) };
     this.c.setAttribute('aria-label', def.titel + '. Mit den Pfeiltasten durch die Werte gehen; die Tabelle darunter zeigt alle Zahlen.');
     this.baue(true);
   }
@@ -172,10 +179,11 @@ export class Diagramm3D {
   }
 
   wand(gesamt, px) {
-    const { art, reihen, xText, format, ab0 = true } = this.def, n = xText.length;
+    const { art, reihen, xText, format, ab0 = true, mittel = null } = this.def, n = xText.length;
     const P = Math.max(3, (gesamt - 1.75) / 1.06), T2 = 0.8;
     this.mitte = new T.Vector3(-0.3, H / 2 - 0.3, 0);
     const summen = art === 'gestapelt' ? xText.map((_, i) => reihen.reduce((q, r) => q + (r.werte[i] || 0), 0)) : reihen.flatMap(r => r.werte).filter(v => v !== null);
+    if (mittel !== null) summen.push(mittel);
     const max = Math.max(...summen), min = Math.min(...summen);
     const { a, b, ticks } = achse(ab0 ? 0 : min - (max - min) * 0.12, max);
     const y = v => (v - a) / (b - a) * H;
@@ -193,6 +201,16 @@ export class Diagramm3D {
     this.xs = xText.map((_, i) => -P / 2 + feld * (i + 0.5));
     const pxFeld = px * (feld / gesamt), jede = Math.max(1, Math.ceil(44 / pxFeld));
     xText.forEach((t, i) => { if ((n - 1 - i) % jede === 0) this.schild(t, this.xs[i], 0, T2 + 0.12, 'x'); });
+
+    // Langzeitmittel: von vorn eine Linie, in 3D eine Scheibe quer durch das Diagramm
+    if (mittel !== null) {
+      const f = this.farbe('--text'), ym = y(mittel), x = P / 2;
+      const s = new T.Mesh(new T.PlaneGeometry(P, T2 * 2), new T.MeshBasicMaterial({ color: f, transparent: true, opacity: 0.13, side: T.DoubleSide, depthWrite: false }));
+      s.rotation.x = -Math.PI / 2; s.position.y = ym; this.g.add(s);
+      const rand = new T.Mesh(new T.BoxGeometry(P, 0.035, 0.02), new T.MeshBasicMaterial({ color: f }));
+      rand.position.set(0, ym, T2); this.g.add(rand);
+      this.schild('Ø', x + 0.08, ym, T2, 'mittel');
+    }
 
     if (art === 'band') return this.band(reihen[0], y);
     const neben = art === 'saeulen' ? reihen.length : 1;

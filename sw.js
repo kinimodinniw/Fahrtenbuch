@@ -1,5 +1,5 @@
 // Bei jeder Änderung an der App erhöhen, sonst sehen Geräte die alte Version.
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const CACHE = 'insignia-b-' + VERSION;
 const DATEIEN = ['./', 'index.html', 'manifest.webmanifest', 'style.css', 'app.js', 'calc.js', 'speicher.js', 'changelog.js', 'diagramm3d.js',
   'three.min.js', 'titelbild.jpg', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png',

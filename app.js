@@ -47,9 +47,22 @@ const feld = (id, name, einheit, wert = '', o = {}) => `
     <p class="fehler" id="${o.vor || ''}${id}-f" hidden></p>
   </div>`;
 
+/** Auswahlliste, häufigste zuerst. „Andere …“ öffnet ein Textfeld. */
+function sortenAuswahl(wert, vor) {
+  const n = new Map();
+  for (const t of daten.tankungen) if (t.sorte) n.set(t.sorte, (n.get(t.sorte) || 0) + 1);
+  const sorten = [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'de'));
+  const opt = ([s, z]) => `<option value="${esc(s)}" ${s === wert ? 'selected' : ''}>${esc(s)} (${z}×)</option>`;
+  const oben = sorten.slice(0, 5), rest = sorten.slice(5);
+  return `<div class="feld"><label for="${vor}sorte">Tankstelle oder Sorte</label>
+    <div class="eingabe"><select id="${vor}sorte" name="sorte"><option value="">Keine Angabe</option>
+      ${oben.length ? `<optgroup label="Am häufigsten">${oben.map(opt).join('')}</optgroup>` : ''}${rest.length ? `<optgroup label="Weitere">${rest.map(opt).join('')}</optgroup>` : ''}
+      <option value="§neu">Andere …</option></select></div></div>
+    <div data-neu hidden>${feld('sorteNeu', 'Neue Tankstelle oder Sorte', '', '', { vor, modus: 'text' })}</div>`;
+}
+
 function tankFormular(t, vor) {
   const letzte = berechne(daten.tankungen).at(-1);
-  const sorten = [...new Set(daten.tankungen.map(x => x.sorte).filter(Boolean))];
   return `
   <form novalidate id="${vor}tankform">
     ${feld('km', 'Kilometerstand', 'km', t ? z(t.km) : '', { gross: 1, vor, modus: 'numeric', platz: !t && letzte ? 'zuletzt ' + z(letzte.km) : '' })}
@@ -68,8 +81,7 @@ function tankFormular(t, vor) {
         ${feld('datum', 'Datum', '', t?.datum || heute(), { vor, typ: 'date' })}
         ${feld('bc', 'Bordcomputer', 'l/100', feldwert(t?.bc), { vor, platz: 'optional' })}
       </div>
-      ${feld('sorte', 'Tankstelle oder Sorte', '', t?.sorte || '', { vor, modus: 'text', platz: 'optional', liste: vor + 'sorten' })}
-      <datalist id="${vor}sorten">${sorten.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
+      ${sortenAuswahl(t?.sorte || '', vor)}
       ${feld('strecke', 'Tageskilometer', 'km', feldwert(t?.strecke), { vor, platz: 'aus Kilometerstand' })}
       <label class="haken"><input type="checkbox" name="luecke" ${t?.luecke ? 'checked' : ''}><span>Davor fehlt eine Tankung. Ohne Tageskilometer wird für diese Tankung kein Verbrauch berechnet.</span></label>
     </div></details>
@@ -82,7 +94,7 @@ function tankFormular(t, vor) {
 
 function liesTankung(form) {
   const w = n => form.elements[n].value;
-  return { datum: w('datum'), km: zahl(w('km'), true), liter: zahl(w('liter')), summe: zahl(w('summe')), bc: zahl(w('bc')), strecke: zahl(w('strecke')), sorte: w('sorte').trim(), luecke: form.elements.luecke.checked };
+  return { datum: w('datum'), km: zahl(w('km'), true), liter: zahl(w('liter')), summe: zahl(w('summe')), bc: zahl(w('bc')), strecke: zahl(w('strecke')), sorte: (w('sorte') === '§neu' ? w('sorteNeu') : w('sorte')).trim(), luecke: form.elements.luecke.checked };
 }
 function zeigeFehler(form, fehler) {
   let erstes = null;
@@ -107,6 +119,10 @@ function bindeTankung(form, alt) {
     aus('literpreis').textContent = n.liter > 0 && n.summe > 0 ? eur(n.summe / n.liter, 3) : '–';
     const h = pruefe(n, andere()).hinweise; aus('hinweis').hidden = !h.length; aus('hinweis').textContent = h.join(' ');
   };
+  form.elements.sorte.addEventListener('change', e => {
+    const neu = e.target.value === '§neu'; $('[data-neu]', form).hidden = !neu;
+    if (neu) form.elements.sorteNeu.focus();
+  });
   form.addEventListener('input', e => {
     const f = e.target.closest('.falsch'); if (f) { f.classList.remove('falsch'); $('.fehler', f).hidden = true; $('input', f).removeAttribute('aria-invalid'); }
     rechne();
@@ -190,7 +206,7 @@ function start() {
       <section class="karte">${tankFormular(null, '')}</section>
       ${t ? `<section>
         <h2>Letzte Tankung</h2>
-        <dl class="zeilen">${zeile(tag(t.datum) + (t.sorte ? ', ' + esc(t.sorte) : ''), eur(t.summe))}${zeile('Verbrauch', z(t.verbrauch, 2) + ' l/100 km')}</dl>
+        <dl class="zeilen">${zeile(tag(t.datum) + (t.sorte ? ', ' + esc(t.sorte) : ''), eur(t.summe))}${zeile('Preis je Liter', eur(t.literpreis, 3))}${zeile('Verbrauch', z(t.verbrauch, 2) + ' l/100 km')}</dl>
         <h2 style="margin-top:22px">Durchschnitt</h2>
         <dl class="zeilen">
           ${zeile('Verbrauch', z(k.verbrauch, 2) + ' l/100 km', 1)}
@@ -262,7 +278,24 @@ const ARTEN = {
   monat: { name: 'Pro Monat', titel: 'Kosten pro Monat in Euro', art: 'gestapelt', reihen: [['Kraftstoff', '--reihe1', m => m.sprit], ['Ersatzteile und Reparaturen', '--reihe2', m => m.teile]], f: v => eur(v), a: v => z(v) },
   gesamt: { name: 'Gesamtkosten', titel: 'Gesamtkosten nach Bereich', art: 'ring' },
 };
-let sicht = { art: 'verbrauch', raum: '12', vorne: false }, bild = null;
+/** Mittelwert über alle Einträge, unabhängig vom gewählten Zeitraum. */
+function langzeit(l, art) {
+  const k = kennzahlen(l), seit = `seit ${tag(l[0].datum)}`, m = monate(l, daten.kosten);
+  const tank = n => `Über alle ${n} Tankungen ${seit}.`;
+  const imMonat = m.reduce((q, x) => q + x.sprit + x.teile, 0) / m.length;
+  const mitStrecke = l.filter(t => t.verbrauch !== null);
+  const eins = (linie, text, hinweis) => ({ linie, zeilen: [['Ø Langzeitmittel', text]], text: hinweis });
+  switch (art) {
+    case 'verbrauch': return eins(k.verbrauch, z(k.verbrauch, 2) + ' l/100 km', `Tatsächlicher Verbrauch. ${tank(mitStrecke.length)}`);
+    case 'preis': return eins(k.literpreis, eur(k.literpreis, 3), tank(l.length));
+    case 'tankung': return eins(k.spalten.summe.mittel, eur(k.spalten.summe.mittel), tank(l.length));
+    case 'strecke': return eins(k.spalten.gefahren.mittel, z(k.spalten.gefahren.mittel) + ' km', tank(l.filter(t => t.gefahren !== null).length));
+    case 'monat': return eins(imMonat, eur(imMonat), `Kraftstoff und Reparaturen, über ${m.length === 1 ? 'einen Monat' : m.length + ' Monate'} ${seit}.`);
+    default: return { linie: null, zeilen: [['Ø Laufende Kosten im Monat', eur(imMonat)]], text: `Kraftstoff und Reparaturen ohne Kaufpreis und Anmeldung, über ${m.length === 1 ? 'einen Monat' : m.length + ' Monate'}.` };
+  }
+}
+
+let sicht = { art: 'verbrauch', raum: '12', vorne: true }, bild = null;
 
 async function diagramme() {
   const l = berechne(daten.tankungen);
@@ -274,6 +307,7 @@ async function diagramme() {
   const gedrueckt = b => `aria-pressed="${b}"`;
 
   let punkte, def, legende;
+  const mittel = langzeit(l, sicht.art);
   const passt = datum => !/^\d{4}$/.test(sicht.raum) || datum.startsWith(sicht.raum);
   if (ring) {
     const g = gesamt(daten);
@@ -284,7 +318,7 @@ async function diagramme() {
     punkte = sicht.art === 'monat' ? monate(l, daten.kosten).filter(m => passt(m.monat)) : l.filter(d.nur || (() => true)).filter(t => passt(t.datum));
     if (sicht.raum === '12') punkte = punkte.slice(-12);
     const reihen = d.reihen.filter(r => punkte.some(p => r[2](p)));
-    def = { art: d.art, titel: d.titel, ab0: d.ab0, format: d.a, xText: punkte.map(p => p.monat ? monat(p.monat) : kurz(p.datum)), reihen: reihen.map(r => ({ farbe: r[1], werte: punkte.map(p => r[2](p) ?? null) })) };
+    def = { art: d.art, titel: d.titel, mittel: mittel.linie, ab0: d.ab0, format: d.a, xText: punkte.map(p => p.monat ? monat(p.monat) : kurz(p.datum)), reihen: reihen.map(r => ({ farbe: r[1], werte: punkte.map(p => r[2](p) ?? null) })) };
     legende = reihen.length > 1 ? reihen.map(r => [r[0], r[1]]) : [];
     def.r = reihen;
   }
@@ -295,17 +329,19 @@ async function diagramme() {
       <div class="ablese klein" aria-live="polite"></div>
       <div class="buehne"></div>
       ${legende.length ? `<div class="legende">${legende.map(e => `<span><i style="background:var(${e[1]})"></i>${e[0]}${e[2] ? ` <span class="zahl">${e[2]}</span>` : ''}</span>`).join('')}</div>` : ''}
+      <dl class="zeilen langzeit">${mittel.zeilen.map(m => zeile(m[0], m[1], 1)).join('')}</dl><p class="klein leise">${mittel.text}</p>
       ${d.fuss ? `<p class="klein leise" style="margin-top:8px">${d.fuss}</p>` : ''}
     </section>
-    ${ring ? '' : `<div class="steuer"><div class="wahl" role="group" aria-label="Zeitraum">${raeume.map(r => `<button data-raum="${r[0]}" ${gedrueckt(r[0] === sicht.raum)}>${r[0] === '12' && sicht.art === 'monat' ? '12 Monate' : r[1]}</button>`).join('')}</div>
-      <div class="wahl" role="group" aria-label="Ansicht"><button data-vorne="0" ${gedrueckt(!sicht.vorne)}>3D</button><button data-vorne="1" ${gedrueckt(sicht.vorne)}>Von vorn</button></div></div>
+    <div class="steuer">${ring ? '' : `<div class="wahl" role="group" aria-label="Zeitraum">${raeume.map(r => `<button data-raum="${r[0]}" ${gedrueckt(r[0] === sicht.raum)}>${r[0] === '12' && sicht.art === 'monat' ? '12 Monate' : r[1]}</button>`).join('')}</div>`}
+      <div class="wahl" role="group" aria-label="Ansicht"><button data-vorne="1" ${gedrueckt(sicht.vorne)}>Von vorn</button><button data-vorne="0" ${gedrueckt(!sicht.vorne)}>3D</button></div></div>
+    ${ring ? '' : `
     ${sicht.art === 'verbrauch' ? bcAbweichung(punkte) : ''}
     <details><summary>Als Tabelle</summary><div class="rollen"><table><thead><tr><th>${sicht.art === 'monat' ? 'Monat' : 'Datum'}</th>${def.r.map(r => `<th>${r[0]}</th>`).join('')}</tr></thead><tbody>${[...punkte].reverse().map(p => `<tr><td>${kopfzeile(p)}</td>${def.r.map(r => `<td>${r[2](p) === null ? '–' : d.f(r[2](p))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`}</div>`;
   const aktiv = $('.chips [aria-pressed=true]'); aktiv.parentElement.scrollLeft = aktiv.offsetLeft - 60;
 
   const ablese = $('.ablese'), buehne = $('.buehne');
   const zeigeWert = i => {
-    if (i === null) { ablese.innerHTML = '<span class="leise">Säule oder Punkt antippen für den genauen Wert, seitlich wischen zum Drehen.</span>'; if (ring) ablese.innerHTML = '<span class="leise">Seitlich wischen zum Drehen.</span>'; return; }
+    if (i === null) { ablese.innerHTML = `<span class="leise">${ring ? 'Bereich' : sicht.art === 'preis' ? 'Punkt' : 'Säule'} antippen für den genauen Wert${sicht.vorne ? '' : ', seitlich wischen zum Drehen'}.</span>`; return; }
     const p = punkte[i];
     ablese.innerHTML = ring ? `<strong>${p[0]}</strong><br><span class="zahl">${eur(p[2])}</span>`
       : `<strong>${kopfzeile(p)}</strong><br>${def.r.map(r => { const v = r[2](p); return v === null ? '' : `${def.r.length > 1 ? r[0] + ' ' : ''}<span class="zahl">${d.f(v)}</span>`; }).filter(Boolean).join(', ')}`;
@@ -315,7 +351,7 @@ async function diagramme() {
   try {
     const { Diagramm3D } = await import('./diagramm3d.js');
     if (!buehne.isConnected) return;
-    bild = new Diagramm3D(buehne, zeigeWert); bild.zeige(def, sicht.vorne);
+    bild = new Diagramm3D(buehne, zeigeWert); bild.hinweis = () => { if (bild.wahl === null) zeigeWert(null); }; bild.zeige(def, sicht.vorne);
   } catch (e) {
     console.error(e);
     if (!buehne.isConnected) return;
@@ -408,8 +444,8 @@ inhalt.addEventListener('click', e => {
   else if (d.tank) bearbeiteTankung(d.tank);
   else if (d.kosten) bearbeiteKosten(d.kosten);
   else if (d.thema) { merke.setze('thema', d.thema); setzeThema(d.thema); einstellungen(); $(`[data-thema=${d.thema}]`).focus(); }
-  else if (d.art || d.raum) { const y = scrollY; if (d.art) sicht.art = d.art; else sicht.raum = d.raum; zeige(); scrollTo(0, y); $(d.art ? `[data-art=${d.art}]` : `[data-raum="${d.raum}"]`)?.focus({ preventScroll: true }); }
-  else if (d.vorne) { sicht.vorne = d.vorne === '1'; b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); bild?.ansicht(sicht.vorne); }
+  else if (d.art || d.raum) { const y = scrollY; if (d.art) { sicht.art = d.art; sicht.vorne = true; } else sicht.raum = d.raum; zeige(); scrollTo(0, y); $(d.art ? `[data-art=${d.art}]` : `[data-raum="${d.raum}"]`)?.focus({ preventScroll: true }); }
+  else if (d.vorne) { sicht.vorne = d.vorne === '1'; b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); bild?.ansicht(sicht.vorne); bild?.hinweis(); }
 });
 
 const SEITEN = { start, verlauf, diagramme, kosten: kostenSeite, einstellungen };
@@ -419,7 +455,7 @@ function zeige() {
   document.querySelectorAll('nav a').forEach(a => a.getAttribute('href') === '#' + s ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   SEITEN[s]();
 }
-addEventListener('hashchange', () => { zeige(); scrollTo(0, 0); });
+addEventListener('hashchange', () => { sicht.vorne = true; zeige(); scrollTo(0, 0); });
 addEventListener('storage', e => { if (e.key === 'insignia-b.daten') { daten = laden(); zeige(); } });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { setzeThema(merke.lies('thema', 'auto')); if (bild) zeige(); });
 setzeThema(merke.lies('thema', 'auto'));
