@@ -278,6 +278,32 @@ const ARTEN = {
   monat: { name: 'Pro Monat', titel: 'Kosten pro Monat in Euro', art: 'gestapelt', reihen: [['Kraftstoff', '--reihe1', m => m.sprit], ['Ersatzteile und Reparaturen', '--reihe2', m => m.teile]], f: v => eur(v), a: v => z(v) },
   gesamt: { name: 'Gesamtkosten', titel: 'Gesamtkosten nach Bereich', art: 'ring' },
 };
+/**
+ * Sommer und Winter im Vergleich, über alle Einträge. Winter: 1. November bis 15. April (Winterreifenzeit in Österreich).
+ * Der Sprit einer Tankung wurde seit der vorigen verbraucht, deshalb zählt die Mitte zwischen beiden Tagen.
+ */
+function saisonVergleich(l) {
+  const g = { sommer: { liter: 0, km: 0, n: 0 }, winter: { liter: 0, km: 0, n: 0 } };
+  l.forEach((t, i) => {
+    if (t.verbrauch === null) return;
+    const a = Date.parse(l[i - 1]?.datum ?? t.datum), b = Date.parse(t.datum);
+    const md = new Date((a + b) / 2).toISOString().slice(5, 10), s = g[md >= '11-01' || md <= '04-15' ? 'winter' : 'sommer'];
+    s.liter += t.liter; s.km += t.gefahren; s.n++;
+  });
+  const v = s => s.n ? s.liter / s.km * 100 : null, so = v(g.sommer), wi = v(g.winter);
+  const anz = s => s.n === 1 ? '1 Tankung' : s.n + ' Tankungen', wert = x => x === null ? 'noch keine Werte' : z(x, 2) + ' l/100 km';
+  let satz = 'Der Vergleich erscheint, sobald es Tankungen aus Sommer und Winter gibt.', diff = '';
+  if (so !== null && wi !== null) {
+    const d = wi - so, gleich = Math.abs(d) < 0.005;
+    diff = zeile('Winter gegenüber Sommer', (gleich ? '±' : d > 0 ? '+' : '−') + z(Math.abs(d), 2) + ' l/100 km', 1);
+    satz = gleich ? 'Im Winter und im Sommer ist der Verbrauch gleich.' : `Im Winter verbraucht das Auto ${z(Math.abs(d) / so * 100, 1)} % ${d > 0 ? 'mehr' : 'weniger'} als im Sommer.`;
+    if (Math.min(g.sommer.n, g.winter.n) < 5) satz += ' Noch ein vorläufiger Wert, weil erst wenige Tankungen vorliegen.';
+  }
+  return `<section class="karte"><h2>Sommer und Winter</h2><dl class="zeilen">
+    ${zeile(`Sommer (${anz(g.sommer)})`, wert(so))}${zeile(`Winter (${anz(g.winter)})`, wert(wi))}${diff}</dl>
+    <p class="klein leise" style="margin-top:8px">${satz} Winter ist 1. November bis 15. April. Es zählen alle Tankungen, unabhängig vom gewählten Zeitraum.</p></section>`;
+}
+
 /** Mittelwert über alle Einträge, unabhängig vom gewählten Zeitraum. */
 function langzeit(l, art) {
   const k = kennzahlen(l), seit = `seit ${tag(l[0].datum)}`, m = monate(l, daten.kosten);
@@ -335,7 +361,7 @@ async function diagramme() {
     <div class="steuer">${ring ? '' : `<div class="wahl" role="group" aria-label="Zeitraum">${raeume.map(r => `<button data-raum="${r[0]}" ${gedrueckt(r[0] === sicht.raum)}>${r[0] === '12' && sicht.art === 'monat' ? '12 Monate' : r[1]}</button>`).join('')}</div>`}
       <div class="wahl" role="group" aria-label="Ansicht"><button data-vorne="1" ${gedrueckt(sicht.vorne)}>Von vorn</button><button data-vorne="0" ${gedrueckt(!sicht.vorne)}>3D</button></div></div>
     ${ring ? '' : `
-    ${sicht.art === 'verbrauch' ? bcAbweichung(punkte) : ''}
+    ${sicht.art === 'verbrauch' ? bcAbweichung(punkte) + saisonVergleich(l) : ''}
     <details><summary>Als Tabelle</summary><div class="rollen"><table><thead><tr><th>${sicht.art === 'monat' ? 'Monat' : 'Datum'}</th>${def.r.map(r => `<th>${r[0]}</th>`).join('')}</tr></thead><tbody>${[...punkte].reverse().map(p => `<tr><td>${kopfzeile(p)}</td>${def.r.map(r => `<td>${r[2](p) === null ? '–' : d.f(r[2](p))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`}</div>`;
   const aktiv = $('.chips [aria-pressed=true]'); aktiv.parentElement.scrollLeft = aktiv.offsetLeft - 60;
 
